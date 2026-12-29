@@ -61,9 +61,9 @@ tar -xzf "$SRC_DIR/openssl-${OPENSSL_VERSION}.tar.gz" -C "$SRC_DIR"
 rm -rf "$SRC_DIR/openssl-${OPENSSL_VERSION}" "$SRC_DIR/openssl-${OPENSSL_VERSION}.tar.gz"
 "$DEPS_PREFIX/bin/openssl" version
 
-echo "== [3/8] 下载 Qt ${QT_VERSION} 五个模块源码 =="
+echo "== [3/8] 下载 Qt ${QT_VERSION} 六个模块源码 =="
 QT_BASE_URL="https://download.qt.io/archive/qt/6.2/${QT_VERSION}/submodules"
-for mod in qtbase qtsvg qttools qttranslations qtmultimedia; do
+for mod in qtbase qtsvg qttools qtshadertools qttranslations qtmultimedia; do
   fetch "${QT_BASE_URL}/${mod}-everywhere-src-${QT_VERSION}.tar.xz" \
         "$SRC_DIR/${mod}-everywhere-src-${QT_VERSION}.tar.xz"
   tar -xJf "$SRC_DIR/${mod}-everywhere-src-${QT_VERSION}.tar.xz" -C "$SRC_DIR"
@@ -91,8 +91,8 @@ rm -rf "$BUILD_DIR/qtbase" "$SRC_DIR/qtbase-everywhere-src-${QT_VERSION}"
 
 export PATH="$QT_PREFIX/bin:$PATH"
 
-echo "== [5/8] 编译安装 qtsvg / qttools / qttranslations / qtmultimedia =="
-for mod in qtsvg qttools qttranslations qtmultimedia; do
+echo "== [5/8] 编译安装 qtsvg / qttools / qtshadertools / qttranslations / qtmultimedia =="
+for mod in qtsvg qttools qtshadertools qttranslations qtmultimedia; do
   echo "---- building $mod ----"
   mkdir -p "$BUILD_DIR/$mod"
   (
