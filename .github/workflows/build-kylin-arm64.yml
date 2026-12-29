@@ -1,0 +1,76 @@
+name: Build Kylin arm64 deb
+
+# 在 GitHub 托管 arm64 runner 上用 Ubuntu 20.04 容器（glibc 2.31，对齐麒麟 V10 SP1 arm64）
+# 从源码编译 OpenSSL 3 + Qt 6.2.4 + lmc，产出 lmc_<版本>_arm64.deb。
+#
+# 前提：仓库为 public（public 仓库可免费使用 ubuntu-22.04-arm runner；
+# private 仓库需要 GitHub Team/Enterprise 才支持 arm64 runner）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (留空则自动读取 CMakeLists.txt 里的 LMC_VERSION)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build-kylin-arm64:
+    # GitHub 托管 arm64 runner
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read version
+        id: ver
+        run: |
+          set -euo pipefail
+          v="${{ inputs.version }}"
+          if [ -z "$v" ]; then
+            v="$(sed -n 's/^set(LMC_VERSION "\([^"]*\)".*/\1/p' CMakeLists.txt)"
+          fi
+          if [ -z "$v" ]; then echo "version is empty" >&2; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Building version: $v"
+
+      - name: Free disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup || true
+          docker image prune -af || true
+          df -h
+
+      - name: Build inside Ubuntu 20.04 arm64 container
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          chmod +x setup/linux/kylin/*.sh
+          docker pull --platform linux/arm64 ubuntu:20.04
+          docker run --rm --platform linux/arm64 \
+            -v "$GITHUB_WORKSPACE":/src \
+            -w /src \
+            -e VERSION="$VERSION" \
+            ubuntu:20.04 bash /src/setup/linux/kylin/build-in-container.sh
+
+      - name: Verify artifacts
+        run: |
+          set -euo pipefail
+          ls -lh setup/lmc_*_arm64.deb
+          file setup/linux/kylin/package/opt/lmc/bin/lmc
+          dpkg-deb -I setup/lmc_*_arm64.deb
+
+      - name: Upload deb package
+        uses: actions/upload-artifact@v7
+        with:
+          name: lmc-kylin-arm64-deb
+          path: setup/lmc_*_arm64.deb
+          if-no-files-found: error
+          retention-days: 7
