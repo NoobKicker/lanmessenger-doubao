@@ -31,7 +31,7 @@ apt-get install -y --no-install-recommends \
   libxcb-xinerama0-dev libxcb-xinput-dev libxcb-xkb-dev \
   libxkbcommon-dev libxkbcommon-x11-dev \
   libfontconfig1-dev libfreetype6-dev libdbus-1-dev \
-  libasound2-dev libpulse-dev libsqlite3-dev libicu-dev \
+  libasound2-dev libpulse-dev libsqlite3-dev \
   zlib1g-dev libpng-dev libjpeg-dev libgif-dev libtiff-dev libwebp-dev \
   libavcodec-dev libavformat-dev libavutil-dev libavdevice-dev \
   libswscale-dev libswresample-dev \
@@ -78,9 +78,12 @@ mkdir -p "$BUILD_DIR/qtbase"
     -prefix "$QT_PREFIX" \
     -release -opensource -confirm-license \
     -nomake examples -nomake tests \
-    -openssl-runtime \
+    -openssl-linked -no-icu \
+    -- \
     -DOPENSSL_ROOT_DIR="$DEPS_PREFIX" \
-    -DCMAKE_PREFIX_PATH="$DEPS_PREFIX"
+    -DOPENSSL_INCLUDE_DIR="$DEPS_PREFIX/include" \
+    -DOPENSSL_CRYPTO_LIBRARY="$DEPS_PREFIX/lib/libcrypto.so" \
+    -DOPENSSL_SSL_LIBRARY="$DEPS_PREFIX/lib/libssl.so"
   cmake --build . --parallel "$(nproc)"
   cmake --install .
 )
