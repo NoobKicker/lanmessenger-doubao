@@ -46,10 +46,10 @@ description: 麒麟 V10 SP1 arm64 与 loongarch64 的 Qt6 + OpenSSL3 自包含�
 
 - OpenSSL 3.0.x LTS，例如 `openssl-3.0.16.tar.gz`
   - <https://github.com/openssl/openssl/releases>（或 <https://www.openssl.org/source/>）
-- Qt 6.2.4 的 5 个模块源码包（只需这几个，不用下整个 qt-everywhere）：
+- Qt 6.2.4 的 6 个模块源码包（只需这几个，不用下整个 qt-everywhere）：
   - <https://download.qt.io/archive/qt/6.2/6.2.4/submodules/>
   - 国内镜像：<https://mirrors.ustc.edu.cn/qtproject/archive/qt/6.2/6.2.4/submodules/>
-  - 需要：`qtbase-everywhere-src-6.2.4.tar.xz`、`qtsvg-everywhere-src-6.2.4.tar.xz`、`qttools-everywhere-src-6.2.4.tar.xz`、`qttranslations-everywhere-src-6.2.4.tar.xz`、`qtmultimedia-everywhere-src-6.2.4.tar.xz`
+  - 需要：`qtbase-everywhere-src-6.2.4.tar.xz`、`qtsvg-everywhere-src-6.2.4.tar.xz`、`qttools-everywhere-src-6.2.4.tar.xz`、`qtshadertools-everywhere-src-6.2.4.tar.xz`、`qttranslations-everywhere-src-6.2.4.tar.xz`、`qtmultimedia-everywhere-src-6.2.4.tar.xz`（`qtmultimedia` 依赖 `qtshadertools`）
 
 把所有源码包和本项目源码目录拷到麒麟机器的同一目录（下文假设为 `~/lmc-build`）。
 
@@ -83,7 +83,7 @@ sudo apt install -y \
   libxcb-xinerama0-dev libxcb-xinput-dev libxcb-xkb-dev \
   libxkbcommon-dev libxkbcommon-x11-dev \
   libfontconfig1-dev libfreetype6-dev libdbus-1-dev \
-  libasound2-dev libpulse-dev libsqlite3-dev libicu-dev \
+  libasound2-dev libpulse-dev libsqlite3-dev \
   zlib1g-dev libpng-dev libjpeg-dev libgif-dev \
   libavcodec-dev libavformat-dev libavutil-dev libavdevice-dev \
   libswscale-dev libswresample-dev \
@@ -125,11 +125,11 @@ ls /opt/lmc-deps/lib/libssl.so.3 /opt/lmc-deps/lib/libcrypto.so.3
 
 ## 六、Step 3：编译安装 Qt 6.2.4 到 `/opt/lmc-deps/Qt`
 
-解压 5 个模块源码包到同一目录：
+解压 6 个模块源码包到同一目录：
 
 ```bash
 cd ~/lmc-build
-for f in qtbase qtsvg qttools qttranslations qtmultimedia; do
+for f in qtbase qtsvg qttools qtshadertools qttranslations qtmultimedia; do
   tar xf ${f}-everywhere-src-6.2.4.tar.xz
 done
 ```
@@ -144,30 +144,36 @@ mkdir -p qt-build-qtbase && cd qt-build-qtbase
   -prefix /opt/lmc-deps/Qt \
   -release -opensource -confirm-license \
   -nomake examples -nomake tests \
-  -openssl-runtime \
+  -openssl-linked -no-icu \
+  -- \
   -DOPENSSL_ROOT_DIR=/opt/lmc-deps \
-  -DCMAKE_PREFIX_PATH=/opt/lmc-deps
+  -DOPENSSL_INCLUDE_DIR=/opt/lmc-deps/include \
+  -DOPENSSL_CRYPTO_LIBRARY=/opt/lmc-deps/lib/libcrypto.so \
+  -DOPENSSL_SSL_LIBRARY=/opt/lmc-deps/lib/libssl.so
 
 cmake --build . --parallel $(nproc)
 sudo cmake --install .
 ```
 
 说明：
-- `-openssl-runtime` 表示 QtNetwork 运行时动态加载 OpenSSL，配合下面把 `libssl.so.3/libcrypto.so.3` 一起打包。
+- 传 CMake 变量必须放在 `--` 之后；直接写 `-DOPENSSL_ROOT_DIR=...` 会被 Qt configure 当成 `QT_EXTRA_DEFINES`，导致找不到 `/opt/lmc-deps` 里的 OpenSSL 3。
+- `-openssl-linked` 让 QtNetwork 直接链接 `/opt/lmc-deps/lib` 下的 OpenSSL 3（`stage-kylin.sh` 会把 `libssl.so.3/libcrypto.so.3` 一起打包并改 RPATH）。
+- `-no-icu` 关闭 ICU，避免 Ubuntu 20.04 的 `libicu66` 与麒麟自带 ICU 版本不一致；本机也不要装 `libicu-dev`。
 - 若 cmake 版本太老（<3.16）或 configure 报缺其他 X11 库，按报错补装对应 `-dev` 包。
 
-### 3.2 再依次编译 qtsvg、qttools、qttranslations、qtmultimedia
+### 3.2 再依次编译 qtsvg、qttools、qtshadertools、qttranslations、qtmultimedia
 
-Qt 6 子模块统一用 `qt-configure-module`：
+Qt 6 子模块统一用 `qt-configure-module`（额外 CMake 参数同样放在 `--` 之后）：
 
 ```bash
 export PATH=/opt/lmc-deps/Qt/bin:$PATH
 export LD_LIBRARY_PATH=/opt/lmc-deps/Qt/lib:$LD_LIBRARY_PATH
 
-for mod in qtsvg qttools qttranslations qtmultimedia; do
+for mod in qtsvg qttools qtshadertools qttranslations qtmultimedia; do
   cd ~/lmc-build
   rm -rf qt-build-$mod && mkdir qt-build-$mod && cd qt-build-$mod
   /opt/lmc-deps/Qt/bin/qt-configure-module ../${mod}-everywhere-src-6.2.4 \
+    -- \
     -DCMAKE_PREFIX_PATH=/opt/lmc-deps/Qt \
     -DOPENSSL_ROOT_DIR=/opt/lmc-deps
   cmake --build . --parallel $(nproc)
@@ -281,7 +287,7 @@ xvfb-run -a lmc /loopback /noconfig /quit; echo "exit=$?"
 2. 确认 `/opt/lmc/bin/qt.conf` 存在且内容为 `Prefix = ..`、`Plugins = plugins`；
 3. 确认执行的是 `/usr/bin/lmc` 启动脚本（它会导出 `LD_LIBRARY_PATH=/opt/lmc/lib`）。
 
-若启动弹出 “Qt is compiled with QT_NO_SSL / QSslSocket::supportsSsl()” 相关提示：检查 `/opt/lmc/lib` 下是否有 `libssl.so.3`、`libcrypto.so.3`，并确认 Qt 是用 `-openssl-runtime` 编译、`libQt6Network` 能通过 `LD_LIBRARY_PATH` 找到它们。
+若启动弹出 “Qt is compiled with QT_NO_SSL / QSslSocket::supportsSsl()” 相关提示：检查 `/opt/lmc/lib` 下是否有 `libssl.so.3`、`libcrypto.so.3`，并确认 Qt 是用 `-openssl-linked` 编译、`libQt6Network` 的 RPATH/`LD_LIBRARY_PATH` 能找到它们。
 
 卸载：
 
@@ -295,7 +301,7 @@ sudo apt remove lmc
 
 ### 10.1 直接用 GitHub Actions（arm64 托管 runner + Ubuntu 20.04 容器）
 
-仓库已加入 `.github/workflows/build-kylin-arm64.yml` 和 `setup/linux/kylin/build-in-container.sh`，在 GitHub 托管 arm64 runner（`ubuntu-22.04-arm`）上启动 `ubuntu:20.04`（arm64，glibc 2.31）容器，自动完成：装依赖 → 编译 OpenSSL 3.0.16 → 编译 Qt 6.2.4（qtbase/qtsvg/qttools/qttranslations/qtmultimedia）→ 编译 lmc → 冒烟测试 → 组装自包含 `/opt/lmc` → 生成 `lmc_<版本>_arm64.deb` 并作为 artifact 上传。
+仓库已加入 `.github/workflows/build-kylin-arm64.yml` 和 `setup/linux/kylin/build-in-container.sh`，在 GitHub 托管 arm64 runner（`ubuntu-22.04-arm`）上启动 `ubuntu:20.04`（arm64，glibc 2.31）容器，自动完成：装依赖 → 编译 OpenSSL 3.0.16 → 编译 Qt 6.2.4（qtbase/qtsvg/qttools/qtshadertools/qttranslations/qtmultimedia）→ 编译 lmc → 冒烟测试 → 组装自包含 `/opt/lmc` → 生成 `lmc_<版本>_arm64.deb` 并作为 artifact 上传。
 
 使用步骤：
 
