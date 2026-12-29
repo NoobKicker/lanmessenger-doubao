@@ -98,6 +98,7 @@ for mod in qtsvg qttools qttranslations qtmultimedia; do
   (
     cd "$BUILD_DIR/$mod"
     "$QT_PREFIX/bin/qt-configure-module" "$SRC_DIR/${mod}-everywhere-src-${QT_VERSION}" \
+      -- \
       -DCMAKE_PREFIX_PATH="$QT_PREFIX" \
       -DOPENSSL_ROOT_DIR="$DEPS_PREFIX"
     cmake --build . --parallel "$(nproc)"
